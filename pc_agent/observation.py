@@ -88,6 +88,6 @@ def sanitize_history(history: list[str]) -> list[str]:
 def sanitize_history_line(line: str) -> str:
     # Candidate ids are only valid for one perception step. Keeping them in
     # history makes the model reuse stale ids such as cand_34 on later steps.
-    line = re.sub(r"\bcand_\d+\b", "current-step-candidate", line)
+    line = re.sub(r"\bcand_(?:ground_)?\d+\b", "current-step-candidate", line)
     line = re.sub(r"\bcandidate_id[=:]\s*current-step-candidate\b", "candidate_id=current-step-candidate", line)
     return line

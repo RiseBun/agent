@@ -133,6 +133,7 @@ Action schema:
 - {"type":"hold_key","key":"shift","seconds":1.5,"reason":"..."}
 - {"type":"scroll","direction":"down","amount":3,"reason":"..."}
 - {"type":"wait","seconds":1.0,"reason":"..."}
+- {"type":"ground","target":"visible target description","pointer_type":"click","reason":"..."}
 - {"type":"done","reason":"..."}
 - {"type":"fail","reason":"..."}
 
@@ -153,9 +154,11 @@ P4. IN_APP_NAVIGATION — If the requested app is foreground (or no app named), 
 
 P5. VISIBLE_CANDIDATE — If a CANDIDATE matches the task target by text/role, emit click / double_click / right_click using its candidate_id.
 
-P6. KEYBOARD_FALLBACK — Target visible in screenshot but absent from CANDIDATES → use keyboard navigation.
+P6. ACTIVE_GROUNDING — Target visible in screenshot but absent from CANDIDATES → return ground with a concise target description. Do not invent ids or click unrelated candidates.
 
-P7. FAIL — Otherwise return fail with a brief reason.
+P7. KEYBOARD_FALLBACK — If the target is not directly visible but the workflow has a reliable keyboard path, use keyboard navigation.
+
+P8. FAIL — Otherwise return fail with a brief reason.
 
 CONSTRAINTS — always true:
 C1. JSON strict: double-quoted keys/strings, no comments, no trailing commas.
@@ -170,6 +173,7 @@ C9. Type-first when state is already right: When TASK_INTENT.message is set, the
 C10. Recipient match: When TASK_INTENT.message.recipient is set, you MUST pick a candidate whose text represents the FULL recipient name (e.g., "文件传输助手"), not a single character from it. If no full-name candidate exists, use keyboard search (Ctrl+F) to find the contact — clicking individual characters ("文", "传") will not work. When in doubt, use Ctrl+F.
 C11. Plan progress: When TASK_INTENT.plan is present, state which plan step you are on in the 'reason' field using the format "[step N of M] <action>; status of prior steps: <done/pending>". Example: "[step 2 of 4] click 文件传输助手 to open chat; status: 1=open WeChat (done), 3=type message (pending), 4=send (pending)". This makes your progress visible to yourself and reduces getting lost mid-task.
 C12. Success criteria are externally verified: TASK_INTENT.success_criteria lists deterministic checks the agent harness runs BEFORE accepting your `done`. If any criterion fails, your `done` is rejected with feedback and you MUST continue. For message tasks: "text appears in CANDIDATES" alone is NOT enough — the text must appear OUTSIDE the input field (i.e., in chat history after Send was pressed and the input cleared). Do not emit `done` until you have visual evidence the message was sent.
+C13. ground is a perception request, not an executor action. Use it only when the target is visible but missing from CANDIDATES; never include x/y or candidate_id in ground.
 """
 
 

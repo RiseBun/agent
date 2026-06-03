@@ -8,6 +8,7 @@ from typing import Any
 POINTER_ACTIONS = {"click", "double_click", "right_click"}
 DRAG_ACTIONS = {"drag"}
 HOLD_KEY_ACTIONS = {"hold_key"}
+GROUND_ACTIONS = {"ground"}
 EXECUTOR_POINTER_ACTIONS = POINTER_ACTIONS | {"move"}
 EXECUTOR_ACTIONS = (
     EXECUTOR_POINTER_ACTIONS
@@ -22,6 +23,7 @@ MODEL_ACTIONS = (
     | DRAG_ACTIONS
     | HOLD_KEY_ACTIONS
     | TERMINAL_ACTIONS
+    | GROUND_ACTIONS
 )
 ALL_ACTIONS = EXECUTOR_ACTIONS | TERMINAL_ACTIONS
 SCROLL_DIRECTIONS = {"up", "down"}
@@ -82,6 +84,18 @@ def validate_model_action(action: dict[str, Any]) -> dict[str, Any]:
             raise ActionValidationError("drag requires to_candidate_id")
         if any(k in action for k in ("x", "y", "from_x", "from_y", "to_x", "to_y")):
             raise ActionValidationError("drag must use candidate_ids, not raw coords")
+    elif action_type in GROUND_ACTIONS:
+        target = action.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ActionValidationError("ground requires non-empty target")
+        action["target"] = target.strip()
+        pointer_type = action.get("pointer_type", "click")
+        if pointer_type not in POINTER_ACTIONS:
+            raise ActionValidationError("ground pointer_type must be click, double_click, or right_click")
+        action["pointer_type"] = pointer_type
+        forbidden = {"x", "y", "candidate_id", "element_id", "bbox", "box", "point", "xyxy"}
+        if any(key in action for key in forbidden):
+            raise ActionValidationError("ground must describe a target, not raw coords or candidate_id")
     else:
         _validate_non_pointer(action_type, action)
 

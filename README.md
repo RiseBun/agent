@@ -57,6 +57,7 @@ pc_agent/          # application package
   local_client.py  # HTTP client for the local executor
   state.py         # screen-state capture boundary
   candidates.py    # UIA/OCR/visual candidate fusion
+  grounding.py     # active visual grounding fallback for missing candidates
   policy.py        # planning filters and safety gates
   vlm.py           # VLM prompt, request, and response parsing
   assets/          # trace viewer assets

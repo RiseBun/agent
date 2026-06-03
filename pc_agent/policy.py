@@ -124,11 +124,11 @@ def pointer_outside_planning_reason(
     if hidden is not None:
         return (
             f"{candidate_id} ({candidate_label(hidden)}) was filtered out for this step; "
-            "use only ids shown in CANDIDATES, or fall back to keyboard search/hotkeys."
+            "use only ids shown in CANDIDATES, request ground for a visible missing target, or fall back to keyboard search/hotkeys."
         )
     return (
         f"{candidate_id} is not in CANDIDATES; do not invent ids. "
-        "Use a visible id, or fall back to keyboard search/hotkeys."
+        "Use a visible id, request ground for a visible missing target, or fall back to keyboard search/hotkeys."
     )
 
 

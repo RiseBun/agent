@@ -24,6 +24,7 @@ from .feedback import (
     summarize_for_history,
     wait_after_action,
 )
+from .grounding import ground_visible_target, next_ground_candidate_id
 from .launch import next_app_launch_action
 from .local_client import (
     check_health,
@@ -53,6 +54,9 @@ from .trace import start_run
 from .vlm import MODEL as _VLM_MODEL, get_client as _get_vlm_client, is_fatal_vlm_error, think
 
 
+ACTIVE_GROUNDING_ENABLED = os.getenv("ACTIVE_GROUNDING_ENABLED", "1") != "0"
+
+
 def is_blocked_action(action: dict[str, Any], candidates: list[dict[str, Any]], blocked_actions: set[str]) -> str | None:
     return _feedback_is_blocked_action(action, candidates, blocked_actions, text_evidence=typed_text_evidence)
 
@@ -78,6 +82,67 @@ def _trace_rejected_list(view, candidates: list[dict[str, Any]]) -> list[dict[st
         cand = by_id.get(cid) or {}
         rows.append({"id": cid, "label": candidate_label(cand) if cand else "", "reason": reason})
     return rows
+
+
+def try_active_grounding_action(
+    action: dict[str, Any],
+    *,
+    image_b64: str,
+    fmt: str,
+    width: int,
+    height: int,
+    candidates: list[dict[str, Any]],
+    planning_candidates: list[dict[str, Any]],
+    tracer,
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]] | None:
+    """Turn a model `ground` request into a normal pointer action on a temporary candidate."""
+    if action.get("type") != "ground":
+        return None
+    target = str(action.get("target") or "").strip()
+    pointer_type = action.get("pointer_type", "click")
+    if pointer_type not in {"click", "double_click", "right_click"}:
+        raise ActionValidationError(f"active grounding pointer_type is invalid: {pointer_type!r}")
+    if not ACTIVE_GROUNDING_ENABLED:
+        tracer.event("active_grounding_skipped", {"target": target, "reason": "ACTIVE_GROUNDING_ENABLED=0"})
+        return None
+    candidate_id = next_ground_candidate_id(candidates)
+    tracer.event("active_grounding_request", {
+        "target": target,
+        "pointer_type": pointer_type,
+        "candidate_id": candidate_id,
+        "candidate_count": len(candidates),
+        "planning_count": len(planning_candidates),
+    })
+    grounded = ground_visible_target(
+        image_b64=image_b64,
+        fmt=fmt,
+        width=width,
+        height=height,
+        target=target,
+        candidates=planning_candidates,
+        candidate_id=candidate_id,
+        client=_get_vlm_client(),
+        model=_VLM_MODEL,
+    )
+    if grounded is None:
+        tracer.event("active_grounding_response", {"target": target, "found": False})
+        return None
+
+    new_candidates = [*candidates, grounded]
+    new_planning_candidates = [*planning_candidates, grounded]
+    pointer_action = {
+        "type": pointer_type,
+        "candidate_id": grounded["id"],
+        "reason": action.get("reason", "active visual grounding target"),
+        "grounded_from": {"target": target, "reason": action.get("reason", "")},
+    }
+    tracer.event("active_grounding_response", {
+        "target": target,
+        "found": True,
+        "candidate": _trace_candidates([grounded])[0],
+        "action": pointer_action,
+    })
+    return pointer_action, new_candidates, new_planning_candidates
 
 
 def run_dump_only(
@@ -265,6 +330,35 @@ def run(
                 history = (history + ["(invalid wait: waiting will not start the task. Choose an element, key path, or fail.)"])[-50:]
                 continue
 
+            if candidate.get("type") == "ground":
+                try:
+                    grounded_result = try_active_grounding_action(
+                        candidate,
+                        image_b64=image_b64,
+                        fmt=fmt,
+                        width=width,
+                        height=height,
+                        candidates=candidates,
+                        planning_candidates=planning_candidates,
+                        tracer=tracer,
+                    )
+                except Exception as exc:
+                    print(f"[step {step}] active grounding error: {exc}")
+                    tracer.event("vlm_error", {"error": str(exc), "fatal": is_fatal_vlm_error(exc), "phase": "active_grounding"})
+                    if is_fatal_vlm_error(exc):
+                        print("\n[FAIL] VLM access denied during active grounding. Check DASHSCOPE_API_KEY, VLM_MODEL, account permissions, or quota.")
+                        tracer.end("fail", f"VLM access denied during active grounding: {exc}")
+                        return
+                    history = (history + [f"(active grounding failed: {exc}. Use keyboard navigation or fail.)"])[-50:]
+                    continue
+                if grounded_result is None:
+                    target = candidate.get("target", "")
+                    print(f"[step {step}] active grounding found no target -- {target}")
+                    history = (history + [f"(active grounding found no visible target for {sanitize_history_line(str(target))}; use keyboard navigation or fail.)"])[-50:]
+                    continue
+                candidate, candidates, planning_candidates = grounded_result
+                model_view = PlanningView(visible=planning_candidates, rejected=view.rejected)
+
             reject_reason = pointer_outside_planning_reason(candidate, model_view, candidates)
             if reject_reason:
                 hidden_candidate_rejections += 1
@@ -332,21 +426,43 @@ def run(
                     include_visual=True,
                     disable_visual=disable_visual,
                 )
-                candidates = retry_state.candidates
-                include_visual = retry_state.include_visual
-                foreground_info = retry_state.foreground_info
+                retry_all_candidates = retry_state.candidates
+                retry_include_ocr = retry_state.include_ocr
+                retry_include_visual = retry_state.include_visual
+                retry_foreground_info = retry_state.foreground_info
                 retry_history = history + ["(retry with visual candidates)"]
-                retry_view = build_planning_view(task, candidates, retry_history, foreground_info)
+                retry_view = build_planning_view(task, retry_all_candidates, retry_history, retry_foreground_info)
                 retry_candidates = build_task_candidate_view(retry_view.visible, intent, task)
                 retry_model_view = PlanningView(visible=retry_candidates, rejected=retry_view.rejected)
-                raw_action = think(
+                retry_action = think(
                     task, image_b64, fmt, width, height,
-                    candidates, retry_history, blocked_actions, intent, retry_candidates,
+                    retry_all_candidates, retry_history, blocked_actions, intent, retry_candidates,
                 )
-                hidden_reason = pointer_outside_planning_reason(raw_action, retry_model_view, candidates)
+                if retry_action.get("type") == "ground":
+                    grounded_result = try_active_grounding_action(
+                        retry_action,
+                        image_b64=image_b64,
+                        fmt=fmt,
+                        width=width,
+                        height=height,
+                        candidates=retry_all_candidates,
+                        planning_candidates=retry_candidates,
+                        tracer=tracer,
+                    )
+                    if grounded_result is None:
+                        raise ActionValidationError("active grounding failed during visual retry")
+                    retry_action, retry_all_candidates, retry_candidates = grounded_result
+                    retry_model_view = PlanningView(visible=retry_candidates, rejected=retry_view.rejected)
+                hidden_reason = pointer_outside_planning_reason(retry_action, retry_model_view, retry_all_candidates)
                 if hidden_reason:
                     raise ActionValidationError(hidden_reason)
-                resolved_action = resolve_action(raw_action, retry_candidates)
+                retry_resolved_action = resolve_action(retry_action, retry_candidates)
+                candidates = retry_all_candidates
+                include_ocr = retry_include_ocr
+                include_visual = retry_include_visual
+                foreground_info = retry_foreground_info
+                raw_action = retry_action
+                resolved_action = retry_resolved_action
                 tracer.event("action_planned", {"action": resolved_action, "raw": raw_action, "phase": "visual_retry"})
             except Exception as exc:
                 tracer.event("vlm_error", {"error": str(exc), "fatal": is_fatal_vlm_error(exc), "phase": "visual_retry"})
@@ -367,21 +483,43 @@ def run(
                     include_visual=include_visual,
                     disable_visual=disable_visual,
                 )
-                candidates = retry_state.candidates
-                include_ocr = retry_state.include_ocr
-                foreground_info = retry_state.foreground_info
+                retry_all_candidates = retry_state.candidates
+                retry_include_ocr = retry_state.include_ocr
+                retry_include_visual = retry_state.include_visual
+                retry_foreground_info = retry_state.foreground_info
                 retry_history = history + ["(retry with ocr candidates)"]
-                retry_view = build_planning_view(task, candidates, retry_history, foreground_info)
+                retry_view = build_planning_view(task, retry_all_candidates, retry_history, retry_foreground_info)
                 retry_candidates = build_task_candidate_view(retry_view.visible, intent, task)
                 retry_model_view = PlanningView(visible=retry_candidates, rejected=retry_view.rejected)
-                raw_action = think(
+                retry_action = think(
                     task, image_b64, fmt, width, height,
-                    candidates, retry_history, blocked_actions, intent, retry_candidates,
+                    retry_all_candidates, retry_history, blocked_actions, intent, retry_candidates,
                 )
-                hidden_reason = pointer_outside_planning_reason(raw_action, retry_model_view, candidates)
+                if retry_action.get("type") == "ground":
+                    grounded_result = try_active_grounding_action(
+                        retry_action,
+                        image_b64=image_b64,
+                        fmt=fmt,
+                        width=width,
+                        height=height,
+                        candidates=retry_all_candidates,
+                        planning_candidates=retry_candidates,
+                        tracer=tracer,
+                    )
+                    if grounded_result is None:
+                        raise ActionValidationError("active grounding failed during ocr retry")
+                    retry_action, retry_all_candidates, retry_candidates = grounded_result
+                    retry_model_view = PlanningView(visible=retry_candidates, rejected=retry_view.rejected)
+                hidden_reason = pointer_outside_planning_reason(retry_action, retry_model_view, retry_all_candidates)
                 if hidden_reason:
                     raise ActionValidationError(hidden_reason)
-                resolved_action = resolve_action(raw_action, retry_candidates)
+                retry_resolved_action = resolve_action(retry_action, retry_candidates)
+                candidates = retry_all_candidates
+                include_ocr = retry_include_ocr
+                include_visual = retry_include_visual
+                foreground_info = retry_foreground_info
+                raw_action = retry_action
+                resolved_action = retry_resolved_action
                 tracer.event("action_planned", {"action": resolved_action, "raw": raw_action, "phase": "ocr_retry"})
             except Exception as exc:
                 tracer.event("vlm_error", {"error": str(exc), "fatal": is_fatal_vlm_error(exc), "phase": "ocr_retry"})

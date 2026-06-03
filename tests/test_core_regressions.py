@@ -270,6 +270,97 @@ def test_model_cannot_pick_candidate_hidden_by_task_view() -> None:
     check("hidden-but-existing candidate is rejected", reason is not None and "filtered out" in reason, str(reason))
 
 
+def test_ground_action_is_model_only() -> None:
+    from pc_agent.actions import ActionValidationError, validate_action, validate_model_action
+
+    action = validate_model_action({"type": "ground", "target": "Send button", "reason": "visible but missing"})
+    check("model accepts ground action", action["type"] == "ground" and action["pointer_type"] == "click", str(action))
+
+    try:
+        validate_action(action)
+        executor_rejected = False
+    except ActionValidationError:
+        executor_rejected = True
+    check("executor rejects ground action", executor_rejected)
+
+    try:
+        validate_model_action({"type": "ground", "target": "Send button", "x": 10})
+        raw_coord_rejected = False
+    except ActionValidationError:
+        raw_coord_rejected = True
+    check("ground rejects raw coordinates", raw_coord_rejected)
+
+
+def test_grounding_response_builds_temporary_candidate() -> None:
+    from pc_agent.grounding import candidate_from_grounding_response, next_ground_candidate_id
+
+    candidate = candidate_from_grounding_response(
+        {"found": True, "bbox": [0.1, 0.2, 0.3, 0.4], "confidence": 0.8, "reason": "visible"},
+        target="Send button",
+        width=200,
+        height=100,
+        candidate_id="cand_ground_1",
+    )
+    check("grounding builds candidate from normalized bbox", candidate is not None and candidate["center"] == {"x": 40, "y": 30}, str(candidate))
+    check("grounding candidate source is explicit", candidate is not None and candidate["source"] == "grounding", str(candidate))
+
+    point_candidate = candidate_from_grounding_response(
+        {"found": True, "point": {"x": 0.5, "y": 0.5}, "confidence": 0.9},
+        target="center target",
+        width=200,
+        height=100,
+        candidate_id="cand_ground_2",
+    )
+    check("grounding builds candidate from normalized point", point_candidate is not None and point_candidate["center"] == {"x": 100, "y": 50}, str(point_candidate))
+    check("grounding rejects low confidence", candidate_from_grounding_response({"found": True, "bbox": [1, 2, 10, 20], "confidence": 0.1}, target="x", width=100, height=100, candidate_id="cand_ground_3") is None)
+    check("grounding candidate ids are namespaced", next_ground_candidate_id([{"id": "cand_4"}, {"id": "cand_ground_2"}]) == "cand_ground_3")
+
+
+def test_cloud_converts_ground_to_pointer_candidate() -> None:
+    from pc_agent import cloud
+
+    fake_tracer = FakeTracer()
+    original_ground = cloud.ground_visible_target
+    original_get_client = cloud._get_vlm_client
+    original_enabled = cloud.ACTIVE_GROUNDING_ENABLED
+    try:
+        cloud.ACTIVE_GROUNDING_ENABLED = True
+        cloud._get_vlm_client = lambda: object()
+
+        def fake_ground_visible_target(**kwargs):
+            return {
+                "id": kwargs["candidate_id"],
+                "source": "grounding",
+                "role": "visual_target",
+                "text": kwargs["target"],
+                "bbox": {"x1": 10, "y1": 20, "x2": 30, "y2": 40},
+                "center": {"x": 20, "y": 30},
+                "enabled": True,
+                "confidence": 0.9,
+            }
+
+        cloud.ground_visible_target = fake_ground_visible_target
+        result = cloud.try_active_grounding_action(
+            {"type": "ground", "target": "Send button", "pointer_type": "double_click", "reason": "missing from candidates"},
+            image_b64="IMG",
+            fmt="jpeg",
+            width=100,
+            height=80,
+            candidates=[{"id": "cand_1", "source": "uia", "role": "button", "text": "Other"}],
+            planning_candidates=[],
+            tracer=fake_tracer,
+        )
+    finally:
+        cloud.ground_visible_target = original_ground
+        cloud._get_vlm_client = original_get_client
+        cloud.ACTIVE_GROUNDING_ENABLED = original_enabled
+
+    action, candidates, planning_candidates = result if result is not None else ({}, [], [])
+    check("cloud converts ground to pointer action", action.get("type") == "double_click" and action.get("candidate_id") == "cand_ground_1", str(action))
+    check("cloud appends grounded candidate to all pools", len(candidates) == 2 and planning_candidates and planning_candidates[-1]["source"] == "grounding", str((candidates, planning_candidates)))
+    check("cloud traces active grounding response", any(event_type == "active_grounding_response" and data.get("found") for event_type, data in fake_tracer.events), str(fake_tracer.events))
+
+
 def test_execution_result_fields() -> None:
     from pc_agent.feedback import build_execution_result
 
@@ -322,6 +413,9 @@ def main() -> int:
     test_app_launch_env_alias()
     test_task_candidate_view_prioritizes_relevant_candidates()
     test_model_cannot_pick_candidate_hidden_by_task_view()
+    test_ground_action_is_model_only()
+    test_grounding_response_builds_temporary_candidate()
+    test_cloud_converts_ground_to_pointer_candidate()
     test_execution_result_fields()
     test_screen_state_refresh_reuses_or_rebuilds_candidates()
 

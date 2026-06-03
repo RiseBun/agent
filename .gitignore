@@ -1,0 +1,37 @@
+# Secrets
+.env
+
+# Local agent/tool configuration
+.agents/
+.claude/
+.codex/
+
+# Python envs (project-local)
+.conda-env/
+.omni-env/
+.venv/
+
+# Runtime caches (yolo / easyocr / huggingface / transformers)
+.runtime/
+
+# Per-run trace logs (events + screenshots)
+.runs/
+
+# Generated eval reports
+evals/report.*
+
+# OCR binary data (project-local, 50MB+)
+tessdata/
+
+# Bytecode
+__pycache__/
+*.py[cod]
+
+# Debug screenshots (catches both debug_observations/ and debug_observations_test/)
+debug_observations*/
+
+# Third-party submodule with its own .git
+external/
+
+# Scratch / log files
+*.log

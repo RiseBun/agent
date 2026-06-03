@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Agent Trace Viewer</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel2: #1c232c; --border: #2a313a;
+    --fg: #e6edf3; --fg-mute: #8b96a3; --accent: #58a6ff;
+    --ok: #3fb950; --warn: #d29922; --err: #f85149;
+    --uia: #58a6ff; --ocr: #3fb950; --omni: #f0883e;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Microsoft YaHei Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 13px/1.5 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  #app { display: flex; height: 100vh; }
+  #sidebar { width: 320px; border-right: 1px solid var(--border); background: var(--panel);
+    overflow-y: auto; flex-shrink: 0; }
+  #sidebar h2 { margin: 12px 14px 6px; font-size: 12px; color: var(--fg-mute); text-transform: uppercase; letter-spacing: 0.05em; }
+  .run { padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .run:hover { background: var(--panel2); }
+  .run.active { background: #21303f; border-left: 3px solid var(--accent); padding-left: 11px; }
+  .run-task { font-weight: 600; color: var(--fg); margin-bottom: 3px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .run-meta { font-size: 11px; color: var(--fg-mute); display: flex; gap: 8px; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600;
+    background: var(--panel2); color: var(--fg-mute); }
+  .badge.running { background: #1f6feb; color: #fff; }
+  .badge.done    { background: var(--ok); color: #06140a; }
+  .badge.fail    { background: var(--err); color: #200; }
+  .badge.unknown { background: #444; }
+  #main { flex: 1; overflow-y: auto; padding: 0; }
+  #header { padding: 16px 24px; border-bottom: 1px solid var(--border);
+    background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  #header h1 { margin: 0 0 4px; font-size: 18px; }
+  #header .meta { font-size: 12px; color: var(--fg-mute); display: flex; gap: 16px; }
+  #timeline { padding: 16px 24px; }
+  .step { background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+    margin-bottom: 16px; }
+  .step-head { padding: 8px 14px; border-bottom: 1px solid var(--border);
+    background: var(--panel2); border-radius: 6px 6px 0 0; font-weight: 600;
+    display: flex; gap: 12px; align-items: center; }
+  .step-body { padding: 12px 14px; }
+  .ev { padding: 6px 0; border-bottom: 1px dashed #232a33; }
+  .ev:last-child { border-bottom: none; }
+  .ev-head { display: flex; gap: 10px; align-items: baseline; }
+  .ev-type { font-family: var(--mono); font-size: 11px; color: var(--accent);
+    background: #142031; padding: 1px 6px; border-radius: 3px; min-width: 110px; text-align: center; }
+  .ev-type.warn { color: var(--warn); background: #3a2c10; }
+  .ev-type.err  { color: var(--err);  background: #3a1414; }
+  .ev-type.ok   { color: var(--ok);   background: #102a14; }
+  .ev-time { font-family: var(--mono); font-size: 11px; color: var(--fg-mute); }
+  .ev-summary { flex: 1; }
+  .ev-body { margin-top: 6px; padding-left: 124px; }
+  details { margin-top: 4px; }
+  details > summary { cursor: pointer; color: var(--fg-mute); font-size: 11px; user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  pre { margin: 6px 0 0; padding: 8px 10px; background: #0a0d12; border: 1px solid var(--border);
+    border-radius: 4px; font-family: var(--mono); font-size: 11.5px; color: #c9d1d9;
+    overflow-x: auto; max-height: 360px; }
+  table.cands { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px;
+    margin-top: 4px; }
+  table.cands th, table.cands td { padding: 3px 6px; border-bottom: 1px solid #232a33; text-align: left;
+    white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  table.cands th { color: var(--fg-mute); font-weight: 600; background: var(--panel2); }
+  .src-uia  { color: var(--uia); }
+  .src-ocr  { color: var(--ocr); }
+  .src-omniparser { color: var(--omni); }
+  .shot-wrap { margin-top: 6px; }
+  .shot-wrap img { max-width: 720px; max-height: 480px; border: 1px solid var(--border);
+    border-radius: 4px; cursor: zoom-in; display: block; }
+  .empty { padding: 60px; text-align: center; color: var(--fg-mute); }
+  .reason { color: var(--fg-mute); font-size: 12px; margin-left: 4px; }
+  .pill { display: inline-block; padding: 1px 6px; border-radius: 9px; font-size: 10px; font-weight: 600;
+    background: var(--panel2); color: var(--fg-mute); margin-right: 4px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px;
+    font-family: var(--mono); font-size: 11.5px; }
+  .kv .k { color: var(--fg-mute); }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h2>Runs</h2>
+    <div id="run-list"></div>
+  </aside>
+  <main id="main">
+    <div id="header" style="display:none">
+      <h1 id="run-title">-</h1>
+      <div class="meta">
+        <span id="run-id"></span>
+        <span id="run-status"></span>
+        <span id="run-duration"></span>
+        <span id="run-steps"></span>
+      </div>
+    </div>
+    <div id="timeline"></div>
+    <div class="empty" id="empty-state">选择左侧一个 run 查看完整决策时间线</div>
+  </main>
+</div>
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const fmt = {
+  time: (ts) => {
+    if (!ts) return "-";
+    const d = new Date(ts * 1000);
+    return d.toLocaleTimeString("zh-CN", { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
+  },
+  dur: (s) => s == null ? "-" : (s < 60 ? s.toFixed(1) + "s" : Math.floor(s/60) + "m" + Math.floor(s%60) + "s"),
+  esc: (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])),
+  json: (obj) => JSON.stringify(obj, null, 2),
+};
+
+const TYPE_CLASS = {
+  task_start: "ok", task_end: "ok",
+  step_start: "", step_end: "",
+  perception: "", candidates: "",
+  planning_view: "", vlm_request: "", vlm_response: "ok",
+  vlm_error: "err",
+  action_rejected: "warn", action_blocked: "warn",
+  action_planned: "ok", action_executed: "ok", action_error: "err",
+  feedback: "", retry: "warn", terminal: "ok", note: "",
+};
+
+let state = {
+  runs: [],
+  selected: null,
+  events: [],
+  meta: null,
+  stream: null,
+  refreshTimer: null,
+};
+
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + " " + r.status);
+  return r.json();
+}
+
+async function loadRuns() {
+  try {
+    const data = await fetchJSON("/api/runs");
+    state.runs = data.runs || [];
+    renderRunList();
+  } catch (e) {
+    $("run-list").innerHTML = '<div class="empty">load error: ' + fmt.esc(e.message) + '</div>';
+  }
+}
+
+function renderRunList() {
+  const html = state.runs.map(r => {
+    const cls = (r.status === "running") ? "running"
+              : (r.status === "done")    ? "done"
+              : (r.status === "fail")    ? "fail" : "unknown";
+    const isActive = r.run_id === state.selected ? " active" : "";
+    return `<div class="run${isActive}" data-id="${fmt.esc(r.run_id)}">
+      <div class="run-task" title="${fmt.esc(r.task || "")}">${fmt.esc(r.task || "(no task)")}</div>
+      <div class="run-meta">
+        <span class="badge ${cls}">${fmt.esc(r.status || "?")}</span>
+        <span>${fmt.esc(r.run_id)}</span>
+        <span>${fmt.dur(r.duration)}</span>
+        <span>${(r.steps || 0)}步</span>
+      </div></div>`;
+  }).join("");
+  $("run-list").innerHTML = html || '<div class="empty">还没有 run</div>';
+  for (const el of document.querySelectorAll(".run[data-id]")) {
+    el.onclick = () => openRun(el.dataset.id);
+  }
+}
+
+async function openRun(runId) {
+  if (state.stream) { state.stream.close(); state.stream = null; }
+  state.selected = runId;
+  state.events = [];
+  state.meta = null;
+  $("timeline").innerHTML = "";
+  $("empty-state").style.display = "none";
+  $("header").style.display = "block";
+  location.hash = runId;
+  renderRunList();
+
+  try {
+    const data = await fetchJSON("/api/runs/" + encodeURIComponent(runId));
+    state.meta = data.meta;
+    renderHeader();
+    for (const ev of (data.events || [])) renderEvent(ev);
+  } catch (e) {
+    $("timeline").innerHTML = '<div class="empty">load error: ' + fmt.esc(e.message) + '</div>';
+    return;
+  }
+  if (state.meta && state.meta.status === "running") openStream(runId);
+}
+
+function openStream(runId) {
+  const es = new EventSource("/api/runs/" + encodeURIComponent(runId) + "/stream");
+  state.stream = es;
+  es.onmessage = (m) => {
+    try {
+      const ev = JSON.parse(m.data);
+      if (state.events.find(e => e.seq === ev.seq)) return;
+      renderEvent(ev);
+    } catch {}
+  };
+  es.addEventListener("end", () => { es.close(); state.stream = null; loadRuns(); });
+  es.onerror = () => { es.close(); state.stream = null; };
+}
+
+function renderHeader() {
+  if (!state.meta) return;
+  const m = state.meta;
+  $("run-title").textContent = m.task || "(no task)";
+  $("run-id").textContent = m.run_id || "-";
+  const cls = m.status === "running" ? "running" : m.status === "done" ? "done" : m.status === "fail" ? "fail" : "unknown";
+  $("run-status").innerHTML = `<span class="badge ${cls}">${fmt.esc(m.status || "?")}</span>` + (m.reason ? ` <span class="reason">${fmt.esc(m.reason)}</span>` : "");
+  $("run-duration").textContent = fmt.dur(m.duration);
+  $("run-steps").textContent = (m.steps || 0) + " steps";
+}
+
+function ensureStepBlock(step) {
+  const id = step == null ? "preamble" : ("step-" + step);
+  let el = document.getElementById(id);
+  if (el) return el.querySelector(".step-body");
+  el = document.createElement("div");
+  el.className = "step";
+  el.id = id;
+  el.innerHTML = `<div class="step-head">${step == null ? "Preamble" : "Step " + step}</div><div class="step-body"></div>`;
+  $("timeline").appendChild(el);
+  return el.querySelector(".step-body");
+}
+
+function renderEvent(ev) {
+  state.events.push(ev);
+  const body = ensureStepBlock(ev.step);
+  const cls = TYPE_CLASS[ev.type] || "";
+  const wrap = document.createElement("div");
+  wrap.className = "ev";
+  const summary = renderSummary(ev);
+  const detail = renderDetail(ev);
+  wrap.innerHTML = `
+    <div class="ev-head">
+      <span class="ev-type ${cls}">${fmt.esc(ev.type)}</span>
+      <span class="ev-time">${fmt.time(ev.ts)}</span>
+      <span class="ev-summary">${summary}</span>
+    </div>${detail ? `<div class="ev-body">${detail}</div>` : ""}`;
+  body.appendChild(wrap);
+  if (ev.type === "task_end" && state.meta) {
+    state.meta.status = ev.data.status === "done" ? "done" : ev.data.status === "fail" ? "fail" : state.meta.status;
+    state.meta.reason = ev.data.reason || "";
+    renderHeader();
+  }
+}
+
+function renderSummary(ev) {
+  const d = ev.data || {};
+  switch (ev.type) {
+    case "task_start":     return `task = <b>${fmt.esc(d.task)}</b>`;
+    case "task_end":       return `<b>${fmt.esc(d.status)}</b>${d.reason ? ` — ${fmt.esc(d.reason)}` : ""}`;
+    case "step_start":     return `→ step ${ev.step} begins`;
+    case "step_end":       return `step ${ev.step} done`;
+    case "perception":     return `screenshot ${d.width}×${d.height} · ui_elements=${d.ui_elements ?? "?"} · fg=${fmt.esc(d.foreground_process || "?")}`;
+    case "candidates":     return `${d.total} fused (uia=${d.by_source?.uia||0} ocr=${d.by_source?.ocr||0} omni=${d.by_source?.omniparser||0})`;
+    case "planning_view":  return `visible=${d.visible}, rejected=${d.rejected}`;
+    case "vlm_request":    return `→ VLM (${fmt.esc(d.model || "?")}) candidates=${d.planning_candidates}`;
+    case "vlm_response":   return renderActionInline(d.action);
+    case "vlm_error":      return `<span style="color:var(--err)">${fmt.esc(d.error)}</span>`;
+    case "action_rejected":return `rejected ${fmt.esc(d.action_type || "?")} — ${fmt.esc(d.reason)}`;
+    case "action_blocked": return `blocked repeat: ${fmt.esc(d.fingerprint)}`;
+    case "action_planned": return renderActionInline(d.action);
+    case "action_executed":return `<span class="pill" style="background:#102a14;color:var(--ok)">EXEC</span>${renderActionInline(d.action)}`;
+    case "action_error":   return `<span style="color:var(--err)">${fmt.esc(d.error)}</span>`;
+    case "feedback":       return `screen_diff=${(d.diff_ratio ?? 0).toFixed(4)} · ${fmt.esc(d.state || "")}`;
+    case "retry":          return `retry with ${fmt.esc(d.with || "?")} — ${fmt.esc(d.reason || "")}`;
+    case "terminal":       return `<b>${fmt.esc(d.status)}</b>${d.reason ? ` — ${fmt.esc(d.reason)}` : ""}`;
+    default: return fmt.esc(JSON.stringify(d).slice(0, 200));
+  }
+}
+
+function renderActionInline(a) {
+  if (!a) return "(no action)";
+  const t = a.type || "?";
+  let inner = "";
+  if (t === "click" || t === "double_click" || t === "right_click") {
+    inner = `${fmt.esc(a.candidate_id || a.candidate || "?")}` + (a.x != null ? ` @(${a.x},${a.y})` : "");
+  } else if (t === "type") inner = `"${fmt.esc((a.text || "").slice(0, 80))}"`;
+  else if (t === "key")    inner = fmt.esc(a.key);
+  else if (t === "hotkey") inner = fmt.esc((a.keys || []).join("+"));
+  else if (t === "scroll") inner = `${fmt.esc(a.direction)} ${a.amount ?? 3}`;
+  else if (t === "wait")   inner = `${a.seconds ?? 0.5}s`;
+  else if (t === "done" || t === "fail") inner = "";
+  const reason = a.reason ? ` <span class="reason">— ${fmt.esc(a.reason)}</span>` : "";
+  return `<b>${fmt.esc(t)}</b> ${inner}${reason}`;
+}
+
+function renderDetail(ev) {
+  const d = ev.data || {};
+  switch (ev.type) {
+    case "perception":
+      return d.screenshot_path ? shotImg(state.selected, d.screenshot_path) : "";
+    case "candidates":
+      return candTable(d.candidates || []);
+    case "planning_view":
+      return d.rejected_list && d.rejected_list.length
+        ? `<details><summary>${d.rejected_list.length} rejected</summary>${rejectTable(d.rejected_list)}</details>` : "";
+    case "vlm_request":
+      return `<details><summary>prompt + intent</summary><pre>${fmt.esc(d.user_text || "")}</pre>` +
+             (d.system_prompt ? `<details><summary>system_prompt</summary><pre>${fmt.esc(d.system_prompt)}</pre></details>` : "") +
+             `</details>`;
+    case "vlm_response":
+      return `<details><summary>raw reply</summary><pre>${fmt.esc(d.raw || "")}</pre></details>`;
+    case "feedback":
+      return d.screenshot_path ? shotImg(state.selected, d.screenshot_path) : "";
+    case "task_start":
+      return d.intent ? `<details><summary>task_intent</summary><pre>${fmt.esc(fmt.json(d.intent))}</pre></details>` : "";
+    default:
+      if (Object.keys(d).length === 0) return "";
+      return `<details><summary>raw</summary><pre>${fmt.esc(fmt.json(d))}</pre></details>`;
+  }
+}
+
+function shotImg(runId, relPath) {
+  const file = relPath.split("/").pop();
+  const url = "/api/runs/" + encodeURIComponent(runId) + "/screenshots/" + encodeURIComponent(file);
+  return `<div class="shot-wrap"><a href="${url}" target="_blank"><img src="${url}" alt="screenshot"></a></div>`;
+}
+
+function candTable(rows) {
+  if (!rows.length) return "";
+  const head = `<tr><th>id</th><th>src</th><th>role</th><th>scope</th><th>text</th><th>bbox</th><th>conf</th></tr>`;
+  const body = rows.slice(0, 80).map(r => {
+    const bb = r.bbox || {};
+    return `<tr>
+      <td>${fmt.esc(r.id)}</td>
+      <td class="src-${fmt.esc(r.source)}">${fmt.esc(r.source)}</td>
+      <td>${fmt.esc(r.role)}</td>
+      <td>${fmt.esc(r.scope || "")}</td>
+      <td>${fmt.esc((r.text || "").slice(0, 60))}</td>
+      <td>${bb.x1},${bb.y1}–${bb.x2},${bb.y2}</td>
+      <td>${(r.confidence ?? 0).toFixed(2)}</td>
+    </tr>`;
+  }).join("");
+  const more = rows.length > 80 ? `<tr><td colspan="7" style="color:var(--fg-mute)">...(+${rows.length - 80} more)</td></tr>` : "";
+  return `<details open><summary>${rows.length} candidates</summary><table class="cands">${head}${body}${more}</table></details>`;
+}
+
+function rejectTable(rows) {
+  const head = `<tr><th>id</th><th>label</th><th>reason</th></tr>`;
+  const body = rows.map(r => `<tr><td>${fmt.esc(r.id)}</td><td>${fmt.esc(r.label || "")}</td><td>${fmt.esc(r.reason)}</td></tr>`).join("");
+  return `<table class="cands">${head}${body}</table>`;
+}
+
+async function refreshLoop() {
+  await loadRuns();
+  // 当当前选中的 run 仍在运行时，meta 的步数/耗时通过 SSE 自动滚动；
+  // 仅当未选中或选中已结束时刷新左侧列表。
+  state.refreshTimer = setTimeout(refreshLoop, 5000);
+}
+
+window.addEventListener("load", async () => {
+  await loadRuns();
+  if (location.hash && location.hash.length > 1) {
+    openRun(location.hash.slice(1));
+  } else if (state.runs.length) {
+    const live = state.runs.find(r => r.status === "running") || state.runs[0];
+    openRun(live.run_id);
+  }
+  state.refreshTimer = setTimeout(refreshLoop, 5000);
+});
+</script>
+</body>
+</html>

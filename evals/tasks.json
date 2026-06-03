@@ -1,0 +1,82 @@
+[
+  {
+    "id": "open_notepad",
+    "task": "打开记事本",
+    "max_steps": 8,
+    "tier": "simple",
+    "setup_hint": "Close any existing Notepad windows.",
+    "destructive": false
+  },
+  {
+    "id": "open_calc",
+    "task": "打开计算器",
+    "max_steps": 8,
+    "tier": "simple",
+    "setup_hint": "Calculator should not already be foreground.",
+    "destructive": false
+  },
+  {
+    "id": "open_chrome",
+    "task": "打开 Chrome 浏览器",
+    "max_steps": 8,
+    "tier": "simple",
+    "setup_hint": "Chrome installed (taskbar pin or Start menu reachable).",
+    "destructive": false
+  },
+  {
+    "id": "type_in_notepad",
+    "task": "打开记事本然后输入 hello world",
+    "max_steps": 12,
+    "tier": "medium",
+    "setup_hint": "Close existing Notepad. Foreground = desktop or any non-Notepad window.",
+    "destructive": false
+  },
+  {
+    "id": "explorer_to_desktop",
+    "task": "打开文件资源管理器进入桌面",
+    "max_steps": 10,
+    "tier": "medium",
+    "setup_hint": "No special setup.",
+    "destructive": false
+  },
+  {
+    "id": "open_settings",
+    "task": "打开 Windows 设置",
+    "max_steps": 10,
+    "tier": "medium",
+    "setup_hint": "Settings app should not already be foreground.",
+    "destructive": false
+  },
+  {
+    "id": "notepad_navigate_end",
+    "task": "在记事本输入 abc 然后按 End 键",
+    "max_steps": 12,
+    "tier": "medium",
+    "setup_hint": "Open Notepad first manually with cursor in document body. Avoids destructive Save dialog.",
+    "destructive": false
+  },
+  {
+    "id": "open_wechat",
+    "task": "打开微信",
+    "max_steps": 12,
+    "tier": "hard",
+    "setup_hint": "WeChat installed and logged in. Not already foreground. UIA-opaque app — exercises OmniParser fallback.",
+    "destructive": false
+  },
+  {
+    "id": "wechat_msg_helper",
+    "task": "打开微信给文件传输助手发消息 hello",
+    "max_steps": 25,
+    "tier": "hard",
+    "setup_hint": "WeChat installed + logged in. 文件传输助手 (File Transfer Helper) contact exists. Canonical hard case — exercises plan, advisor, success criteria, reflection, condense.",
+    "destructive": true
+  },
+  {
+    "id": "task_manager_hotkey",
+    "task": "按 Ctrl+Shift+Esc 打开任务管理器",
+    "max_steps": 5,
+    "tier": "edge",
+    "setup_hint": "No special setup. Tests explicit_action path (TaskIntent.explicit_action set; no plan, no criteria).",
+    "destructive": false
+  }
+]

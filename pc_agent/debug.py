@@ -9,7 +9,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from agent_policy import short_text
+from .policy import short_text
 
 
 def save_ui_debug_image(

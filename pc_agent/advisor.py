@@ -18,10 +18,10 @@ import os
 import re
 from typing import Any
 
-from agent_intent import TaskIntent
-from agent_observation import sanitize_history
-from agent_policy import candidate_label
-from agent_trace import current as _current_tracer
+from .intent import TaskIntent
+from .observation import sanitize_history
+from .policy import candidate_label
+from .trace import current as _current_tracer
 
 
 ADVISOR_ENABLED = os.getenv("ADVISOR_ENABLED", "1") != "0"
@@ -138,7 +138,7 @@ def advise(
     """
     # Re-annotate the image so the advisor sees candidate IDs (same as think())
     try:
-        from agent_vlm import annotate_candidates_for_vlm, _ANNOTATION_ENABLED
+        from .vlm import annotate_candidates_for_vlm, _ANNOTATION_ENABLED
         if _ANNOTATION_ENABLED and planning_candidates:
             display_image = annotate_candidates_for_vlm(image_b64, planning_candidates)
         else:

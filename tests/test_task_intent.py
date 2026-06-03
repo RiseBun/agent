@@ -1,11 +1,17 @@
-"""Tests for agent_intent: TaskIntent inference and explicit-action detection.
+"""Tests for pc_agent.intent: TaskIntent inference and explicit-action detection.
 
-Run: .\\.conda-env\\python.exe test_task_intent.py
+Run: .\\.conda-env\\python.exe tests\\test_task_intent.py
 """
 from __future__ import annotations
 
 import sys
 import traceback
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 PASSED: list[str] = []
@@ -26,7 +32,7 @@ def section(title: str) -> None:
 
 
 def main() -> int:
-    from agent_intent import (
+    from pc_agent.intent import (
         KEY_ALIASES,
         MODIFIERS,
         TaskIntent,

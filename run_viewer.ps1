@@ -7,8 +7,8 @@ if (-not (Test-Path -LiteralPath $python)) {
 
 Write-Host ""
 Write-Host "Trace viewer (read-only) starting at http://127.0.0.1:8770/" -ForegroundColor Green
-Write-Host "Browses all historical runs in .runs/ — does NOT need local.py / cloud.py running." -ForegroundColor DarkGray
+Write-Host "Browses all historical runs in .runs/ - does NOT need pc_agent.local / pc_agent.cloud running." -ForegroundColor DarkGray
 Write-Host "Ctrl+C to stop." -ForegroundColor DarkGray
 Write-Host ""
 
-& $python (Join-Path $PSScriptRoot "agent_trace.py") "serve"
+& $python -m pc_agent.trace serve

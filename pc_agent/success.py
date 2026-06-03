@@ -1,7 +1,7 @@
 """Deterministic success-criteria verification.
 
 Runs against the live screen state (candidates + foreground info) at the
-moment the model emits `done`. If criteria fail, cloud.py rejects the done
+moment the model emits `done`. If criteria fail, pc_agent.cloud rejects the done
 and asks the model to continue. This catches the classic false-positive:
 model says done because the screenshot "looks right" but the message wasn't
 actually sent yet.
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from agent_intent import SuccessCriterion, TaskIntent
+from .intent import SuccessCriterion, TaskIntent
 
 
 def verify_success(

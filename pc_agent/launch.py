@@ -15,7 +15,7 @@ import json
 import os
 from typing import Any
 
-from agent_policy import requested_app_is_foreground
+from .policy import requested_app_is_foreground
 
 
 # These are search-query aliases, not app launch rules. Unknown apps fall back

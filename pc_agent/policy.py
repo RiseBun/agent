@@ -4,8 +4,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any
 
-from actions import POINTER_ACTIONS
-from agent_intent import (
+from .actions import POINTER_ACTIONS
+from .intent import (
     app_is_browser,
     has_web_intent,
     infer_message_intent,

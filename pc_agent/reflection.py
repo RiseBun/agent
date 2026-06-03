@@ -1,6 +1,6 @@
 """Post-action reflection: catches stuck-loops and off-track trajectories.
 
-Distinct from agent_advisor (which validates a PROPOSED action before execution).
+Distinct from advisor (which validates a PROPOSED action before execution).
 Reflection looks BACKWARD: every N steps, examines the trajectory + current
 screen and emits one of {on_track, cycle_detected, task_complete, off_track}.
 
@@ -23,9 +23,9 @@ import os
 import re
 from typing import Any
 
-from agent_intent import TaskIntent
-from agent_observation import sanitize_history
-from agent_trace import current as _current_tracer
+from .intent import TaskIntent
+from .observation import sanitize_history
+from .trace import current as _current_tracer
 
 
 REFLECTION_INTERVAL = int(os.getenv("REFLECTION_INTERVAL", "3"))
@@ -84,7 +84,7 @@ def reflect(
     """
     # Re-annotate so reflection sees same view as main think() loop
     try:
-        from agent_vlm import annotate_candidates_for_vlm, _ANNOTATION_ENABLED
+        from .vlm import annotate_candidates_for_vlm, _ANNOTATION_ENABLED
         if _ANNOTATION_ENABLED and planning_candidates:
             display_image = annotate_candidates_for_vlm(image_b64, planning_candidates)
         else:

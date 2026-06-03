@@ -6,14 +6,14 @@
 
 每一步流程：
 
-1. `local.py` 提供截图：`GET /screenshot`
-2. `local.py` 提供 UIA 树：`GET /ui_tree`
-3. `candidates.py` 融合候选：UIA + OCR + OmniParser
-4. `cloud.py` 把截图 + `CANDIDATES` 发给 VLM
+1. `pc_agent.local` 提供截图：`GET /screenshot`
+2. `pc_agent.local` 提供 UIA 树：`GET /ui_tree`
+3. `pc_agent.candidates` 融合候选：UIA + OCR + OmniParser
+4. `pc_agent.cloud` 把截图 + `CANDIDATES` 发给 VLM
 5. VLM 返回 `candidate_id`
-6. `cloud.py` 把 `candidate_id` 解析成 bbox 中心坐标
-7. `local.py` 执行鼠标/键盘动作：`POST /act`
-8. `cloud.py` 用截图 diff + 新一轮候选状态做反馈
+6. `pc_agent.cloud` 把 `candidate_id` 解析成 bbox 中心坐标
+7. `pc_agent.local` 执行鼠标/键盘动作：`POST /act`
+8. `pc_agent.cloud` 用截图 diff + 新一轮候选状态做反馈
 
 候选统一结构：
 
@@ -47,6 +47,23 @@ MAX_CANDIDATES=160
 ```
 
 没有 OmniParser 服务时可以不设置 `OMNIPARSER_URL`。
+
+## Project layout
+
+```text
+pc_agent/          # application package
+  cloud.py         # cloud-side planner/orchestrator entrypoint
+  local.py         # local FastAPI executor entrypoint
+  local_client.py  # HTTP client for the local executor
+  state.py         # screen-state capture boundary
+  candidates.py    # UIA/OCR/visual candidate fusion
+  policy.py        # planning filters and safety gates
+  vlm.py           # VLM prompt, request, and response parsing
+  assets/          # trace viewer assets
+tests/             # script-style regression tests
+evals/             # manual eval task suite and report generator
+run_*.ps1          # Windows convenience launchers
+```
 
 ## Environment
 
@@ -120,7 +137,7 @@ http://127.0.0.1:8765/candidates
 ## Verify
 
 ```powershell
-.\.conda-env\python.exe -m py_compile actions.py local.py cloud.py ui_tree.py candidates.py
+.\.conda-env\python.exe -m compileall -q pc_agent tests
 .\.conda-env\python.exe -c "import fastapi, uvicorn, mss, pyautogui, pyperclip, PIL, openai, httpx, dotenv, uiautomation; print('imports ok')"
 ```
 
@@ -150,7 +167,7 @@ external/OmniParser
 OMNIPARSER_URL=http://127.0.0.1:8000
 ```
 
-OmniParser 官方权重下载命令见 `external/OmniParser/README.md`。它依赖较大的模型和深度学习库，建议作为独立服务运行，不要塞进 `local.py` 主进程。
+OmniParser 官方权重下载命令见 `external/OmniParser/README.md`。它依赖较大的模型和深度学习库，建议作为独立服务运行，不要塞进 `pc_agent.local` 主进程。
 
 ## Trace / 可观测性
 
@@ -203,7 +220,7 @@ TRACE_DIR=.runs
 只看历史 run（不跑 agent）：
 
 ```powershell
-.\.conda-env\python.exe agent_trace.py serve
+.\.conda-env\python.exe -m pc_agent.trace serve
 ```
 
 端口转发到外部观察（例如另一台机器）：

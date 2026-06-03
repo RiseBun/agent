@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from actions import ActionValidationError, validate_action
+from .actions import ActionValidationError, validate_action
 
 if sys.platform == "win32":
     import ctypes
@@ -199,7 +199,7 @@ def state() -> dict[str, Any]:
 @app.get("/ui_tree")
 def ui_tree() -> dict[str, Any]:
     try:
-        from ui_tree import enumerate_ui_tree
+        from .ui_tree import enumerate_ui_tree
 
         return {"elements": enumerate_ui_tree()}
     except Exception as e:
@@ -214,8 +214,8 @@ def foreground() -> dict[str, Any]:
 @app.get("/candidates")
 def candidates() -> dict[str, Any]:
     try:
-        from candidates import build_candidates
-        from ui_tree import enumerate_ui_tree
+        from .candidates import build_candidates
+        from .ui_tree import enumerate_ui_tree
 
         shot = screenshot()
         return build_candidates(
@@ -232,7 +232,7 @@ def candidates() -> dict[str, Any]:
 @app.get("/ocr")
 def ocr() -> dict[str, Any]:
     try:
-        from candidates import ocr_candidates
+        from .candidates import ocr_candidates
 
         shot = screenshot()
         return {"candidates": ocr_candidates(shot["image_b64"])}
@@ -243,7 +243,7 @@ def ocr() -> dict[str, Any]:
 @app.get("/omniparser")
 def omniparser() -> dict[str, Any]:
     try:
-        from candidates import omniparser_candidates
+        from .candidates import omniparser_candidates
 
         shot = screenshot()
         return {"candidates": omniparser_candidates(shot["image_b64"], shot["width"], shot["height"])}

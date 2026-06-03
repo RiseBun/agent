@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $python)) {
     throw "Project conda environment not found: $python"
 }
 
-$argsList = @((Join-Path $PSScriptRoot "cloud.py"), $Task, "--max-steps", $MaxSteps)
+$argsList = @("-m", "pc_agent.cloud", $Task, "--max-steps", $MaxSteps)
 if ($DumpOnly) {
     $argsList += "--dump-only"
 }

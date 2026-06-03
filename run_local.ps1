@@ -5,4 +5,4 @@ if (-not (Test-Path -LiteralPath $python)) {
     throw "Project conda environment not found: $python"
 }
 
-& $python (Join-Path $PSScriptRoot "local.py")
+& $python -m pc_agent.local

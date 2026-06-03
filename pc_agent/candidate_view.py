@@ -11,8 +11,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from agent_intent import TaskIntent
-from agent_policy import candidate_scope, normalize_text_for_match
+from .intent import TaskIntent
+from .policy import candidate_scope, normalize_text_for_match
 
 
 MAX_PLANNING_CANDIDATES = int(os.getenv("MAX_PLANNING_CANDIDATES", "80"))

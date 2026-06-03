@@ -1,8 +1,8 @@
 """Screen state collection for the desktop agent.
 
 The orchestrator should reason over one object: the current screen state.
-This module owns the local calls needed to build that object so cloud.py does
-not duplicate screenshot/UI tree/foreground/candidate plumbing in multiple
+This module owns the local calls needed to build that object so pc_agent.cloud
+does not duplicate screenshot/UI tree/foreground/candidate plumbing in multiple
 places.
 """
 from __future__ import annotations
@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from agent_local import get_candidates, get_foreground_info, get_screenshot, get_ui_tree
-from agent_policy import foreground_app_is_uia_opaque
+from .local_client import get_candidates, get_foreground_info, get_screenshot, get_ui_tree
+from .policy import foreground_app_is_uia_opaque
 
 
 @dataclass(frozen=True)

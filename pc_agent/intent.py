@@ -1,7 +1,7 @@
 """Task intent extraction: parse the user's task into a structured TaskIntent.
 
-Single source of truth for "what does the user want?" Used by agent_vlm to
-build the TASK_INTENT block in the VLM prompt and by agent_policy for the
+Single source of truth for "what does the user want?" Used by pc_agent.vlm to
+build the TASK_INTENT block in the VLM prompt and by pc_agent.policy for the
 candidate-filtering predicates that depend on task semantics.
 """
 from __future__ import annotations
@@ -133,8 +133,8 @@ def _build_plan(task: str, requested_app: str | None, message: tuple[str, str] |
 
 
 # Process name mapping for foreground_process success criterion. Kept in sync
-# with agent_policy.REQUESTED_APP_PROCESSES — duplicated here to avoid circular
-# import (agent_policy imports from agent_intent).
+# with policy.REQUESTED_APP_PROCESSES - duplicated here to avoid circular
+# import (policy imports from intent).
 _APP_PROCESS_NAMES: dict[str, tuple[str, ...]] = {
     "微信": ("wechat.exe", "weixin.exe"),
     "weixin": ("wechat.exe", "weixin.exe"),

@@ -10,7 +10,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageStat
 
-from agent_policy import POINTER_ACTIONS, candidate_label, short_text
+from .policy import POINTER_ACTIONS, candidate_label, short_text
 
 
 SCREEN_CHANGE_THRESHOLD = float(os.getenv("SCREEN_CHANGE_THRESHOLD", "0.01"))

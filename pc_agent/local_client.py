@@ -1,4 +1,4 @@
-"""HTTP client for the local executor service exposed by local.py."""
+"""HTTP client for the local executor service exposed by pc_agent.local."""
 from __future__ import annotations
 
 import os
@@ -7,8 +7,8 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
-from actions import validate_action
-from candidates import build_candidates
+from .actions import validate_action
+from .candidates import build_candidates
 
 
 load_dotenv()

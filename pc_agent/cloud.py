@@ -8,9 +8,9 @@ import time
 from dataclasses import asdict, is_dataclass
 from typing import Any
 
-from actions import ActionValidationError, resolve_action
-from agent_debug import save_ui_debug_image
-from agent_feedback import (
+from .actions import ActionValidationError, resolve_action
+from .debug import save_ui_debug_image
+from .feedback import (
     SCREEN_CHANGE_THRESHOLD,
     action_fingerprint,
     build_execution_result,
@@ -24,18 +24,18 @@ from agent_feedback import (
     summarize_for_history,
     wait_after_action,
 )
-from agent_launch import next_app_launch_action
-from agent_local import (
+from .launch import next_app_launch_action
+from .local_client import (
     check_health,
     execute,
 )
-from agent_observation import (
+from .observation import (
     sanitize_history_line,
     typed_text_evidence,
     ui_state_summary,
 )
-from agent_intent import infer_task_intent
-from agent_policy import (
+from .intent import infer_task_intent
+from .policy import (
     PlanningView,
     build_planning_view,
     can_retry_with_ocr,
@@ -43,14 +43,14 @@ from agent_policy import (
     candidate_label,
     pointer_outside_planning_reason,
 )
-from agent_advisor import advise, should_advise
-from agent_candidate_view import build_task_candidate_view
-from agent_history import condense_history
-from agent_reflection import reflect, should_reflect
-from agent_success import verify_success
-from agent_state import ScreenState, capture_screen_state, refresh_screen_state
-from agent_trace import start_run
-from agent_vlm import MODEL as _VLM_MODEL, get_client as _get_vlm_client, is_fatal_vlm_error, think
+from .advisor import advise, should_advise
+from .candidate_view import build_task_candidate_view
+from .history import condense_history
+from .reflection import reflect, should_reflect
+from .success import verify_success
+from .state import ScreenState, capture_screen_state, refresh_screen_state
+from .trace import start_run
+from .vlm import MODEL as _VLM_MODEL, get_client as _get_vlm_client, is_fatal_vlm_error, think
 
 
 def is_blocked_action(action: dict[str, Any], candidates: list[dict[str, Any]], blocked_actions: set[str]) -> str | None:
@@ -142,7 +142,7 @@ def run(
         health = check_health()
         tracer.event("local_health", {"status": health.get("status", "ok"), "local_url": os.getenv("LOCAL_URL", "http://127.0.0.1:8765")})
     except Exception as exc:
-        msg = f"local executor unavailable: {exc}. Start run_local.ps1 before running cloud.py."
+        msg = f"local executor unavailable: {exc}. Start run_local.ps1 before running pc_agent.cloud."
         print(f"\n[FAIL] {msg}")
         tracer.event("local_health_failed", {"error": str(exc), "local_url": os.getenv("LOCAL_URL", "http://127.0.0.1:8765")})
         tracer.end("fail", msg)

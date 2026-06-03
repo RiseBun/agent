@@ -1,13 +1,18 @@
 r"""Regression tests for core agent wiring.
 
-Run: .\.conda-env\python.exe test_core_regressions.py
+Run: .\.conda-env\python.exe tests\test_core_regressions.py
 """
 from __future__ import annotations
 
 import sys
 import traceback
+from pathlib import Path
 from types import SimpleNamespace
 
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 PASSED: list[str] = []
 FAILED: list[tuple[str, str]] = []
@@ -81,18 +86,18 @@ class FakeTracer:
 
 
 def test_think_sends_annotated_screenshot() -> None:
-    import agent_vlm
-    from agent_intent import TaskIntent
+    from pc_agent import vlm
+    from pc_agent.intent import TaskIntent
 
     fake_client = FakeClient('{"type":"done","reason":"ok"}')
-    original_get_client = agent_vlm.get_client
-    original_annotate = agent_vlm.annotate_candidates_for_vlm
-    original_enabled = agent_vlm._ANNOTATION_ENABLED
+    original_get_client = vlm.get_client
+    original_annotate = vlm.annotate_candidates_for_vlm
+    original_enabled = vlm._ANNOTATION_ENABLED
     try:
-        agent_vlm.get_client = lambda: fake_client
-        agent_vlm.annotate_candidates_for_vlm = lambda image_b64, candidates: "ANNOTATED_IMAGE_B64"
-        agent_vlm._ANNOTATION_ENABLED = True
-        action = agent_vlm.think(
+        vlm.get_client = lambda: fake_client
+        vlm.annotate_candidates_for_vlm = lambda image_b64, candidates: "ANNOTATED_IMAGE_B64"
+        vlm._ANNOTATION_ENABLED = True
+        action = vlm.think(
             "test task",
             "RAW_IMAGE_B64",
             "jpeg",
@@ -105,9 +110,9 @@ def test_think_sends_annotated_screenshot() -> None:
             [{"id": "cand_1", "source": "uia", "role": "button", "text": "OK"}],
         )
     finally:
-        agent_vlm.get_client = original_get_client
-        agent_vlm.annotate_candidates_for_vlm = original_annotate
-        agent_vlm._ANNOTATION_ENABLED = original_enabled
+        vlm.get_client = original_get_client
+        vlm.annotate_candidates_for_vlm = original_annotate
+        vlm._ANNOTATION_ENABLED = original_enabled
 
     sent_url = fake_client.completions.kwargs["messages"][1]["content"][0]["image_url"]["url"]
     second_url = fake_client.completions.kwargs["messages"][1]["content"][1]["image_url"]["url"]
@@ -117,37 +122,37 @@ def test_think_sends_annotated_screenshot() -> None:
 
 
 def test_check_health() -> None:
-    import agent_local
+    from pc_agent import local_client
 
-    original_client = agent_local._http_client
+    original_client = local_client._http_client
     try:
         fake = FakeHttpClient(FakeResponse({"status": "ok"}))
-        agent_local._http_client = fake
-        payload = agent_local.check_health()
+        local_client._http_client = fake
+        payload = local_client.check_health()
         check("check_health accepts ok status", payload["status"] == "ok")
         check("check_health calls /health", fake.urls and fake.urls[0].endswith("/health"), str(fake.urls))
 
-        agent_local._http_client = FakeHttpClient(FakeResponse({"status": "bad"}))
+        local_client._http_client = FakeHttpClient(FakeResponse({"status": "bad"}))
         try:
-            agent_local.check_health()
+            local_client.check_health()
             bad_raised = False
         except RuntimeError:
             bad_raised = True
         check("check_health rejects unhealthy status", bad_raised)
 
-        agent_local._http_client = FakeHttpClient(FakeResponse(["not", "a", "dict"]))
+        local_client._http_client = FakeHttpClient(FakeResponse(["not", "a", "dict"]))
         try:
-            agent_local.check_health()
+            local_client.check_health()
             invalid_raised = False
         except ValueError:
             invalid_raised = True
         check("check_health rejects invalid payload", invalid_raised)
     finally:
-        agent_local._http_client = original_client
+        local_client._http_client = original_client
 
 
 def test_cloud_fails_fast_when_local_unavailable() -> None:
-    import cloud
+    from pc_agent import cloud
 
     fake_tracer = FakeTracer()
     original_start_run = cloud.start_run
@@ -176,18 +181,18 @@ def test_cloud_fails_fast_when_local_unavailable() -> None:
 
 
 def test_app_launch_queue() -> None:
-    import agent_launch
-    from agent_intent import infer_task_intent
+    from pc_agent import launch
+    from pc_agent.intent import infer_task_intent
 
     intent = infer_task_intent("打开记事本")
     queue: list[dict] = []
     attempted: set[str] = set()
 
-    first = agent_launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
-    second = agent_launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
-    third = agent_launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
-    fourth = agent_launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
-    fifth = agent_launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
+    first = launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
+    second = launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
+    third = launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
+    fourth = launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
+    fifth = launch.next_app_launch_action("打开记事本", intent, [], [], {"available": True, "process_name": "powershell.exe"}, queue, attempted)
 
     check("app launch queue starts with Win key", first == {"type": "key", "key": "win", "reason": "[deterministic app launch] open Windows search for 记事本"})
     check("app launch queue types mapped query", second and second.get("type") == "type" and second.get("text") == "notepad", str(second))
@@ -197,20 +202,20 @@ def test_app_launch_queue() -> None:
 
     queue = [{"type": "type", "text": "notepad"}]
     foreground = {"available": True, "process_name": "notepad.exe"}
-    when_foreground = agent_launch.next_app_launch_action("打开记事本", intent, [], [], foreground, queue, attempted)
+    when_foreground = launch.next_app_launch_action("打开记事本", intent, [], [], foreground, queue, attempted)
     check("app launch queue clears when app is foreground", when_foreground is None and queue == [], str(queue))
 
-    check("unknown app query falls back to app name", agent_launch.launch_query("Obsidian") == "Obsidian")
+    check("unknown app query falls back to app name", launch.launch_query("Obsidian") == "Obsidian")
 
 
 def test_app_launch_env_alias() -> None:
     import os
-    import agent_launch
+    from pc_agent import launch
 
     original = os.environ.get("APP_LAUNCH_QUERY_ALIASES")
     try:
         os.environ["APP_LAUNCH_QUERY_ALIASES"] = '{"自定义应用":"custom app"}'
-        check("app launch query supports env aliases", agent_launch.launch_query("自定义应用") == "custom app")
+        check("app launch query supports env aliases", launch.launch_query("自定义应用") == "custom app")
     finally:
         if original is None:
             os.environ.pop("APP_LAUNCH_QUERY_ALIASES", None)
@@ -219,8 +224,8 @@ def test_app_launch_env_alias() -> None:
 
 
 def test_task_candidate_view_prioritizes_relevant_candidates() -> None:
-    from agent_candidate_view import build_task_candidate_view
-    from agent_intent import infer_task_intent
+    from pc_agent.candidate_view import build_task_candidate_view
+    from pc_agent.intent import infer_task_intent
 
     intent = infer_task_intent("打开微信给文件传输助手发hello")
     candidates = [
@@ -256,7 +261,7 @@ def test_task_candidate_view_prioritizes_relevant_candidates() -> None:
 
 
 def test_model_cannot_pick_candidate_hidden_by_task_view() -> None:
-    from agent_policy import PlanningView, pointer_outside_planning_reason
+    from pc_agent.policy import PlanningView, pointer_outside_planning_reason
 
     visible = [{"id": "cand_1", "source": "uia", "role": "button", "text": "目标"}]
     hidden = {"id": "cand_2", "source": "uia", "role": "button", "text": "没发给模型"}
@@ -266,7 +271,7 @@ def test_model_cannot_pick_candidate_hidden_by_task_view() -> None:
 
 
 def test_execution_result_fields() -> None:
-    from agent_feedback import build_execution_result
+    from pc_agent.feedback import build_execution_result
 
     failed_type = build_execution_result({"type": "type", "text": "hello"}, diff_ratio=0.0, text_evidence="")
     visible_type = build_execution_result({"type": "type", "text": "hello"}, diff_ratio=0.0, text_evidence="uia:text:hello")
@@ -278,35 +283,35 @@ def test_execution_result_fields() -> None:
 
 
 def test_screen_state_refresh_reuses_or_rebuilds_candidates() -> None:
-    import agent_state
+    from pc_agent import state
 
     calls: list[tuple[str, bool, bool]] = []
-    original_get_screenshot = agent_state.get_screenshot
-    original_get_ui_tree = agent_state.get_ui_tree
-    original_get_foreground_info = agent_state.get_foreground_info
-    original_get_candidates = agent_state.get_candidates
+    original_get_screenshot = state.get_screenshot
+    original_get_ui_tree = state.get_ui_tree
+    original_get_foreground_info = state.get_foreground_info
+    original_get_candidates = state.get_candidates
     try:
-        agent_state.get_screenshot = lambda: ("IMG", 100, 80, "jpeg")
-        agent_state.get_ui_tree = lambda: [{"id": "ui"}]
-        agent_state.get_foreground_info = lambda: {"available": True, "process_name": "notepad.exe"}
+        state.get_screenshot = lambda: ("IMG", 100, 80, "jpeg")
+        state.get_ui_tree = lambda: [{"id": "ui"}]
+        state.get_foreground_info = lambda: {"available": True, "process_name": "notepad.exe"}
 
         def fake_candidates(image_b64, width, height, ui_elements, *, include_ocr, include_omniparser, foreground_info):
             calls.append((image_b64, include_ocr, include_omniparser))
             return [{"id": f"cand_{len(calls)}"}]
 
-        agent_state.get_candidates = fake_candidates
-        state = agent_state.capture_screen_state(include_ocr=True, include_visual=False, disable_visual=False)
-        same = agent_state.refresh_screen_state(state, include_ocr=True, include_visual=False, disable_visual=False)
-        rebuilt = agent_state.refresh_screen_state(state, include_ocr=False, include_visual=False, disable_visual=False)
+        state.get_candidates = fake_candidates
+        screen_state = state.capture_screen_state(include_ocr=True, include_visual=False, disable_visual=False)
+        same = state.refresh_screen_state(screen_state, include_ocr=True, include_visual=False, disable_visual=False)
+        rebuilt = state.refresh_screen_state(screen_state, include_ocr=False, include_visual=False, disable_visual=False)
     finally:
-        agent_state.get_screenshot = original_get_screenshot
-        agent_state.get_ui_tree = original_get_ui_tree
-        agent_state.get_foreground_info = original_get_foreground_info
-        agent_state.get_candidates = original_get_candidates
+        state.get_screenshot = original_get_screenshot
+        state.get_ui_tree = original_get_ui_tree
+        state.get_foreground_info = original_get_foreground_info
+        state.get_candidates = original_get_candidates
 
-    check("capture_screen_state builds candidates once", len(calls) >= 1 and state.candidates[0]["id"] == "cand_1", str(calls))
-    check("refresh_screen_state reuses compatible state", same is state, str(same))
-    check("refresh_screen_state rebuilds when OCR flag changes", rebuilt is not state and rebuilt.candidates[0]["id"] == "cand_2", str(calls))
+    check("capture_screen_state builds candidates once", len(calls) >= 1 and screen_state.candidates[0]["id"] == "cand_1", str(calls))
+    check("refresh_screen_state reuses compatible state", same is screen_state, str(same))
+    check("refresh_screen_state rebuilds when OCR flag changes", rebuilt is not screen_state and rebuilt.candidates[0]["id"] == "cand_2", str(calls))
 
 
 def main() -> int:

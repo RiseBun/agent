@@ -32,7 +32,7 @@ TRACE_PORT = int(os.getenv("TRACE_PORT", "8770"))
 TRACE_DIR = Path(os.getenv("TRACE_DIR", ".runs")).resolve()
 
 _HERE = Path(__file__).resolve().parent
-VIEWER_HTML = _HERE / "agent_trace_viewer.html"
+VIEWER_HTML = _HERE / "assets" / "trace_viewer.html"
 
 
 class Tracer:
@@ -250,7 +250,7 @@ def _build_app():
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
         if not VIEWER_HTML.exists():
-            return HTMLResponse("<h1>agent_trace_viewer.html missing</h1>", status_code=500)
+            return HTMLResponse("<h1>trace_viewer.html missing</h1>", status_code=500)
         return HTMLResponse(VIEWER_HTML.read_text(encoding="utf-8"))
 
     @app.get("/api/runs")
@@ -386,4 +386,4 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "serve":
         serve_only()
     else:
-        print("Usage: python agent_trace.py serve")
+        print("Usage: python -m pc_agent.trace serve")

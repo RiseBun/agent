@@ -1,11 +1,17 @@
 r"""Unit tests for A+C changes: geometric scope + opaque detection.
 
-Run: .\.conda-env\python.exe test_ac.py
+Run: .\.conda-env\python.exe tests\test_ac.py
 """
 from __future__ import annotations
 
 import sys
 import traceback
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 PASSED: list[str] = []
@@ -26,8 +32,8 @@ def section(title: str) -> None:
 
 
 def main() -> int:
-    from candidates import assign_geometric_scope, _geometric_scope, _point_in_rect
-    from agent_policy import (
+    from pc_agent.candidates import assign_geometric_scope, _geometric_scope, _point_in_rect
+    from pc_agent.policy import (
         candidate_scope,
         candidates_for_planning,
         foreground_app_is_uia_opaque,

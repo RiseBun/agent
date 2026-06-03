@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from agent_policy import (
+from .policy import (
     candidate_label,
     candidate_scope,
     normalize_text_for_match,

@@ -5,9 +5,9 @@ Usage:
     .conda-env/python.exe evals/run_evals.py --runs 1 --filter notepad
     .conda-env/python.exe evals/run_evals.py --filter wechat
 
-Each run invokes cloud.py via subprocess, locates the resulting .runs/<run_id>/
-directory by mtime (more reliable than stdout parsing), and tallies metrics
-from meta.json + events.jsonl.
+Each run invokes pc_agent.cloud via subprocess, locates the resulting
+.runs/<run_id>/ directory by mtime (more reliable than stdout parsing), and
+tallies metrics from meta.json + events.jsonl.
 
 Cost note: 10 tasks x 3 runs x multi-VLM-call/step -> $1-50 depending on model.
 Filter to a subset and use --runs 1 for smoke tests.
@@ -81,7 +81,7 @@ def load_tasks(path: Path) -> list[dict[str, Any]]:
 def newest_run_after(start_time: float) -> str | None:
     """Find the most recent .runs/<run_id>/ created after start_time.
 
-    More reliable than parsing stdout — agent_trace.py suppresses run_id
+    More reliable than parsing stdout - pc_agent.trace suppresses run_id
     output when port 8770 is already taken by a previous run's leftover.
     """
     if not RUNS_DIR.is_dir():
@@ -156,7 +156,8 @@ def run_one(task: dict[str, Any], python_exe: str) -> RunResult:
     started_at = time.time()
     cmd = [
         python_exe,
-        str(ROOT / "cloud.py"),
+        "-m",
+        "pc_agent.cloud",
         task["task"],
         "--max-steps",
         str(task.get("max_steps", 20)),
@@ -230,7 +231,7 @@ def main() -> int:
     parser.add_argument("--runs", type=int, default=3, help="runs per task")
     parser.add_argument("--filter", type=str, default=None, help="substring filter on task_id")
     parser.add_argument("--report", type=Path, default=HERE / "report.md", help="markdown output path")
-    parser.add_argument("--python", type=str, default=str(DEFAULT_PYTHON), help="python executable for cloud.py")
+    parser.add_argument("--python", type=str, default=str(DEFAULT_PYTHON), help="python executable for pc_agent.cloud")
     parser.add_argument("--cooldown", type=float, default=4.0, help="seconds between runs")
     parser.add_argument("--no-confirm", action="store_true", help="skip pre-suite confirmation")
     args = parser.parse_args()
@@ -244,7 +245,7 @@ def main() -> int:
 
     print(f"Eval suite: {len(tasks)} tasks x {args.runs} runs = {len(tasks) * args.runs} invocations")
     print(f"Python:     {args.python}")
-    print(f"Model:      {os.getenv('VLM_MODEL', '(VLM_MODEL not set; cloud.py uses default)')}")
+    print(f"Model:      {os.getenv('VLM_MODEL', '(VLM_MODEL not set; pc_agent.cloud uses default)')}")
     print(f"Report:     {args.report}")
     print(f"Cooldown:   {args.cooldown}s between runs")
     print()

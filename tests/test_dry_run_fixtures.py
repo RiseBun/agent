@@ -4,15 +4,20 @@ These tests do not call the VLM and do not execute local actions. They model
 the planner: given candidates and a task, which become visible to the LLM and
 which are rejected with a follow-up reason.
 
-Run: .\.conda-env\python.exe test_dry_run_fixtures.py
+Run: .\.conda-env\python.exe tests\test_dry_run_fixtures.py
 """
 from __future__ import annotations
 
 import sys
 import traceback
+from pathlib import Path
 from typing import Any
 
-from agent_policy import (
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from pc_agent.policy import (
     PlanningView,
     build_planning_view,
     pointer_outside_planning_reason,

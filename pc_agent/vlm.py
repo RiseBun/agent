@@ -12,18 +12,18 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from PIL import Image, ImageDraw, ImageFont
 
-from actions import validate_model_action
-from agent_intent import (
+from .actions import validate_model_action
+from .intent import (
     TaskIntent,
     format_task_intent_block,
 )
-from agent_observation import (
+from .observation import (
     format_candidates,
     sanitize_history,
     ui_state_summary,
 )
-from agent_policy import PlanningView, candidate_label, short_text
-from agent_trace import current as _current_tracer
+from .policy import PlanningView, candidate_label, short_text
+from .trace import current as _current_tracer
 
 
 load_dotenv()

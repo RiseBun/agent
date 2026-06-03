@@ -12,9 +12,9 @@
 
 | 维度 | 我们 | Computer Use | OpenHands-Versa |
 |---|---|---|---|
-| 动作 schema | candidate_id → (x,y) by 控制器（`actions.py:8-15`） | 直接 (x,y)，14+ 动作含 left_click_drag/hold_key/triple_click/mouse_down/up（`computer-use-demo/computer_use_demo/tools/computer.py:21-46`） | event 流：`Action` + `Observation`（`openhands/events/`） |
+| 动作 schema | candidate_id → (x,y) by 控制器（`pc_agent/actions.py`） | 直接 (x,y)，14+ 动作含 left_click_drag/hold_key/triple_click/mouse_down/up（`computer-use-demo/computer_use_demo/tools/computer.py:21-46`） | event 流：`Action` + `Observation`（`openhands/events/`） |
 | 状态校验 | `feedback_line` + `typed_text_evidence` 文本拼接 | `ToolResult` 仅 `is_error` 布尔，错误时 omit 媒体（`computer-use-best-practices/computer_use/tools/result.py:36-64`） | `BrowserOutputObservation.error/last_browser_action_error/focused_element_bid` 显式字段 |
-| 历史压缩 | `history[-10:]` 硬截断（`cloud.py:198`） | `StripImagesAtIntervals` 只压图，文本不压 | `LLMSummarizingCondenser`：head + LLM 总结中段 + tail（`memory/condenser/impl/llm_summarizing_condenser.py:34-106`） |
+| 历史压缩 | 结构化 history 压缩（`pc_agent/history.py` + `pc_agent/cloud.py`） | `StripImagesAtIntervals` 只压图，文本不压 | `LLMSummarizingCondenser`：head + LLM 总结中段 + tail（`memory/condenser/impl/llm_summarizing_condenser.py:34-106`） |
 | 卡死恢复 | `blocked_actions` + `has_recent_action_loop` | **Advisor tool**：substantive 动作前/卡住时强制 second-opinion（`computer-use-best-practices/constants.py:333-372`） | DelegatorAgent 多 agent 串联（study→code→verify） |
 | 多窗口/弹窗 | UIA + P3 fallback prompt | 无（Linux container 单窗口） | 不适用（browser） |
 | visual grounding | 候选作为纯文字列表喂 VLM | 直接坐标，依赖 Claude GUI 训练 | SOM：元素 bid 画在截图上让模型视觉直链 |
@@ -30,15 +30,15 @@
 
 **落点** 直击 WeChat trace step 6 的根因 —— 模型 reason 写"已定位文件传输助手 cand_159"但 cand_159 实际是 XNova。独立 advisor 调用读全 history + 当前截图 + 模型决策，能挡这种 reason/action 解耦的幻觉。
 
-**实现** `cloud.py` 的 think 循环里，pointer 类（click/double_click/right_click）和 type 决策后、execute 前加一次 `advise(task, history, action, candidates) → confirm | refute(reason) | alternative(action)`。改动 50-80 行。
+**实现** `pc_agent/cloud.py` 的 think 循环里，pointer 类（click/double_click/right_click）和 type 决策后、execute 前加一次 `advise(task, history, action, candidates) → confirm | refute(reason) | alternative(action)`。改动 50-80 行。
 
 ### 2. 【S，紧跟 #1】ExecutionResult dataclass 替代字符串反馈
 
 **引用** `computer-use-best-practices/computer_use/tools/result.py:36-64` 的 `ToolResult(output, error, meta, is_error→bool)`。
 
-**落点** 第 2 轮把 "type failed" 做成显式字符串信号，但下游决策（block 不 block、要不要 advisor）仍靠字符串模式匹配。dataclass 化后 cloud.py 决策路径直接读字段，advisor 调用也能传结构化 evidence。
+**落点** 第 2 轮把 "type failed" 做成显式字符串信号，但下游决策（block 不 block、要不要 advisor）仍靠字符串模式匹配。dataclass 化后 `pc_agent.cloud` 决策路径直接读字段，advisor 调用也能传结构化 evidence。
 
-**实现** 新增 `ExecutionResult`，`agent_feedback.py:feedback_line` 输出 dataclass，再渲染文本进 history。改动 60-100 行。
+**实现** 新增 `ExecutionResult`，`pc_agent/feedback.py` 输出 dataclass，再渲染文本进 history。改动 60-100 行。
 
 ### 3. 【M】Rolling condenser 替代 history 硬截断
 
@@ -46,13 +46,13 @@
 
 **落点** `history[-10:]` 把任务初期关键事实（"启动时 WeChat 不在前台"）丢光。multi-step 任务 8-10 步就超出窗口。
 
-**实现** 新增 `agent_history.py:condense(history, llm, max_size, keep_first)`，cloud.py 替换截断。改动约 100 行 + 触发时一次额外 LLM 调用（按阈值，不是每步）。
+**实现** 新增 `pc_agent/history.py:condense_history(...)`，`pc_agent.cloud` 替换硬截断。改动约 100 行 + 触发时一次额外 LLM 调用（按阈值，不是每步）。
 
 ### 4. 【M，挡不住幻觉再考虑】候选 ID 标注图（仿 SOM）
 
 **引用** OpenHands SOM overlay：把元素 bid 画在截图上喂模型，避免做 "text→bbox 数字→视觉位置"二次映射。
 
-**落点** 当前 candidates 给 VLM 的是 id + role + text + bbox 文字，Qwen-VL 自己脑内对齐到像素位置，OCR 误选与此直接相关。`agent_debug.py:save_ui_debug_image` 已有 prototype 把蓝/绿/橙 box 画到截图，改造成生产路径即可。
+**落点** 当前 candidates 给 VLM 的是 id + role + text + bbox 文字，Qwen-VL 自己脑内对齐到像素位置，OCR 误选与此直接相关。`pc_agent/debug.py:save_ui_debug_image` 已有 prototype 把蓝/绿/橙 box 画到截图，改造成生产路径即可。
 
 **实现** perception 阶段生成标注图作为发给 VLM 的截图。改动 80-120 行。
 
